@@ -85,28 +85,28 @@ void ordered(Offset offset, const int32_t *p) {
         bool covered[8]{};
         ReadRun runs[12];
         for (auto &item : requested) {
-            item.first = random()%9;
-            item.count = random()%(9-item.first);
+            item.start = random()%9;
+            item.count = random()%(9-item.start);
         }
         const size_t n = order_runs(requested,12,offset,runs);
         uint32_t cursor = 0;
         auto read = [&](Range range, size_t entry, double *x, int32_t *id, int32_t *out) {
-            require(range.first >= cursor && range.count, "read only new data in ascending source order");
-            cursor = range.first+range.count;
-            for (size_t i = range.first; i < cursor; ++i) {
+            require(range.start >= cursor && range.count, "read only new data in ascending source order");
+            cursor = range.start+range.count;
+            for (size_t i = range.start; i < cursor; ++i) {
                 covered[i] = true;
                 for (int k = p[i]; k < p[i+1]; ++k, ++entry) {
                     x[entry] = k + 0.25;
                     id[entry] = 100-k;
                 }
-                out[i-range.first+1] = int32_t(entry);
+                out[i-range.start+1] = int32_t(entry);
             }
             return 0;
         };
         require(!read_ordered(runs,n,offset,values,indices,offsets,0,read), "ordered execution");
         int entry = 0, col = 0;
         for (auto range : requested) {
-            for (size_t i = range.first; i < range.first+range.count; ++i) {
+            for (size_t i = range.start; i < range.start+range.count; ++i) {
                 require(covered[i] && offsets[col++] == entry, "column order including empty columns");
                 for (int k = p[i]; k < p[i+1]; ++k, ++entry)
                     require(values[entry] == k+0.25 && indices[entry] == 100-k, "overlap values and indices");

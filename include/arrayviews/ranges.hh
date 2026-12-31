@@ -90,7 +90,8 @@ void sort_source_order(T *runs, size_t count, Before before) noexcept {
 }
 
 // A zero-based interval of major vectors and its destination in request order.
-struct Range { uint64_t first, count; };
+struct Range { uint64_t start = 0, count = 0; };
+// Source interval and the first output column and entry in request order.
 struct ReadRun { Range source; size_t output_column, output_entry; };
 
 namespace range_detail {
@@ -98,7 +99,7 @@ template<class Offset>
 concept OffsetReader = requires(Offset offset, size_t i) { offset(i); };
 } // namespace range_detail
 
-// Merge adjacent Range{first,count} requests then sort by source start,
+// Merge adjacent Range{start,count} requests then sort by source start,
 // retaining disjoint logical output positions in each ReadRun{source,output_column,
 // output_entry}. Supply count slots and validated ranges, offsets and cumulative
 // sizes. offset(i) reads the cumulative entry count at boundary i, including
@@ -108,11 +109,11 @@ template<range_detail::OffsetReader Offset>
 [[nodiscard]] size_t order_runs(const Range *ranges, size_t count, Offset offset, ReadRun *runs) noexcept {
     size_t columns = 0, entries = 0, used = 0;
     bool sorted = true;
-    const auto before = [](const ReadRun &a, const ReadRun &b) { return a.source.first < b.source.first; };
+    const auto before = [](const ReadRun &a, const ReadRun &b) { return a.source.start < b.source.start; };
     for (size_t i = 0; i < count; ++i) {
         const auto range = ranges[i];
         if (!range.count) continue;
-        if (used && runs[used-1].source.first + runs[used-1].source.count == range.first) {
+        if (used && runs[used-1].source.start + runs[used-1].source.count == range.start) {
             runs[used-1].source.count += range.count;
         } else {
             runs[used] = {range, columns, entries};
@@ -120,7 +121,7 @@ template<range_detail::OffsetReader Offset>
             ++used;
         }
         columns += range.count;
-        entries += size_t(offset(range.first+range.count) - offset(range.first));
+        entries += size_t(offset(range.start+range.count) - offset(range.start));
     }
     if (!sorted) sort_source_order(runs, used, before);
     return used;
@@ -144,32 +145,32 @@ template<class Source, class Value, class Index, class Out, class Status, class 
         else return p[i];
     };
     static_assert(__is_trivially_copyable(Value) && __is_trivially_copyable(Index));
-    decltype(runs->source.first) covered = 0;
+    decltype(runs->source.start) covered = 0;
     ReadRun anchor{};
     for (size_t r = 0; r < count; ++r) {
         const auto &run = runs[r];
         auto range = run.source;
-        const auto end = range.first + range.count;
+        const auto end = range.start + range.count;
         size_t column = run.output_column, entry = run.output_entry;
         // The run reaching farthest right contains the entire shared prefix.
         // Its logical output is disjoint from this run's destination.
-        if (range.first < covered) {
+        if (range.start < covered) {
             const auto shared_end = end < covered ? end : covered;
-            const auto shared = shared_end - range.first;
-            const size_t entries = size_t(offset(shared_end) - offset(range.first));
+            const auto shared = shared_end - range.start;
+            const size_t entries = size_t(offset(shared_end) - offset(range.start));
             if (entries) {
-                const size_t from = anchor.output_entry + size_t(offset(range.first) - offset(anchor.source.first));
+                const size_t from = anchor.output_entry + size_t(offset(range.start) - offset(anchor.source.start));
                 __builtin_memcpy(values + entry, values + from, entries*sizeof(*values));
                 __builtin_memcpy(indices + entry, indices + from, entries*sizeof(*indices));
             }
             if constexpr (OffsetReader<Source>) {
-                const uint64_t first = p(range.first);
+                const uint64_t first = p(range.start);
                 for (size_t i = 0; i < shared; ++i)
-                    offsets[column+i+1] = Out(entry + (p(range.first+i+1)-first));
-            } else rebase_tail(p + range.first, shared, entry, offsets + column);
+                    offsets[column+i+1] = Out(entry + (p(range.start+i+1)-first));
+            } else rebase_tail(p + range.start, shared, entry, offsets + column);
             column += shared;
             entry += entries;
-            range.first = shared_end;
+            range.start = shared_end;
             range.count = end - shared_end;
         }
         if (!range.count) continue;

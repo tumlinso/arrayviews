@@ -44,7 +44,8 @@ position or `rebase_offsets` to write a zero-based array.
   `prepare_lookup` uses caller scratch or falls back to a scan. The
   [example](examples/slices.cc) projects a sparse row onto columns 3, 0, 3.
 * [ranges.hh](include/arrayviews/ranges.hh) locates uneven partitions and
-  orders requests for compressed rows or columns. `order_runs` takes one
+  orders requests for compressed rows or columns. Each `Range{start,count}`
+  uses zero-based 64-bit coordinates. `order_runs` takes one `ReadRun`
   scratch slot per input range. `read_ordered` calls your reader in source
   order, reuses overlapping data and restores request order. See the
   [callback example](tests/ranges.cc).
